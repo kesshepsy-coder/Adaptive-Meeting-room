@@ -1,0 +1,1411 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+  <title>Adaptive Meeting Room | Assignment 05</title>
+
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #help {
+      position: fixed;
+      z-index: 10;
+      left: 14px;
+      bottom: 16px;
+      color: #fff;
+      font: 12px Arial, sans-serif;
+      background: #26342dcc;
+      padding: 10px 13px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+
+    #move {
+      position: fixed;
+      right: 15px;
+      top: 15px;
+      z-index: 10;
+      display: grid;
+      grid-template-columns: repeat(3, 38px);
+      gap: 4px;
+    }
+
+    #move button {
+      width: 38px;
+      height: 38px;
+      border: 1px solid #fff8;
+      border-radius: 6px;
+      background: #26342ddd;
+      color: white;
+      font-size: 18px;
+      touch-action: none;
+    }
+
+    :root {color-scheme:dark;font-family:Arial,sans-serif}
+    *{box-sizing:border-box}
+    [hidden]{display:none!important}
+    #panel{position:fixed;z-index:20;left:16px;top:16px;width:276px;max-height:calc(100dvh - 32px);overflow:auto;background:#192822ef;color:#f7f4eb;border:1px solid #ffffff25;border-radius:14px;padding:14px;box-shadow:0 8px 28px #0005;touch-action:pan-y}
+    #panel h1{font-size:17px;line-height:1.2;margin:0 0 4px;letter-spacing:.15px}
+    #panel p{font-size:12px;color:#d0dad2;line-height:1.45;margin:6px 0 12px}
+    #panel label{display:block;font-size:12px;margin:12px 0 6px;color:#d0dad2}
+    #panel button,#showPanel,#vrControls button{background:#31453a;color:#fff;border:1px solid #ffffff25;border-radius:7px;padding:9px;cursor:pointer;font:600 12px Arial}
+    #panel button:hover,#vrControls button:hover{background:#577260}
+    #panel button[aria-pressed="true"]{background:#d1dfc9;color:#172a20;border-color:#d1dfc9}
+    #panel button:focus-visible,#showPanel:focus-visible,#vrControls button:focus-visible{outline:2px solid #eee0ac;outline-offset:2px}
+    .mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+    .row{display:flex;gap:6px;align-items:center}
+    .row>*{flex:1}
+    .swatches{display:flex;gap:8px}
+    .swatches button{flex:0 0 31px;height:31px;padding:0!important;border-radius:50%!important;background:var(--swatch)!important}
+    .swatches button[aria-pressed="true"]{outline:2px solid #fff;outline-offset:2px}
+    #lightLevel{width:100%;accent-color:#b9cea9}
+    #panel .primary{width:100%;margin-top:9px;background:#d2dfca;color:#192822}
+    #panel .small{font-size:11px}
+    #showPanel{position:fixed;top:14px;left:14px;z-index:22}
+    #vrControls{position:fixed;z-index:25;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:7px;align-items:center;background:#172720e8;border-radius:9px;padding:7px;color:white;max-width:95vw}
+    #status{font-size:12px;line-height:1.4;color:#e5e9e2}
+    #normalStatus{font-size:11px;line-height:1.4;color:#e6dcb6;margin:8px 0 0}
+    #move{top:auto;bottom:16px;right:16px}
+    @media(max-width:650px){#panel{left:8px;top:8px;width:min(250px,72vw);max-height:calc(100dvh - 16px);padding:10px}#panel h1{font-size:15px}#help{max-width:42%;font-size:10px}#panel p{margin:4px 0 7px}#panel label{margin-top:8px}#panel button{padding:7px}#vrControls{width:max-content}}
+  </style>
+</head>
+
+<body>
+
+  <section id="panel" aria-label="Interior design controls">
+    <h1>Adaptive Meeting Room</h1>
+    <p id="modeDescription">One space · Four experiences</p>
+    <div class="mode-grid">
+      <button data-mode="executive" aria-pressed="true">Executive</button>
+      <button data-mode="collaboration" aria-pressed="false">Collaboration</button>
+      <button data-mode="presentation" aria-pressed="false">Presentation</button>
+      <button data-mode="biophilic" aria-pressed="false">Biophilic</button>
+    </div>
+    <label>Chair upholstery</label>
+    <div id="chairSwatches" class="swatches"></div>
+    <label>Wall finish</label>
+    <div id="wallSwatches" class="swatches"></div>
+    <label for="lightLevel">Lighting <span id="lightValue">85%</span></label>
+    <input id="lightLevel" type="range" min="15" max="100" value="85">
+    <div class="row"><button id="layout">Cycle layout</button><button id="resetDesign">Reset</button></div>
+    <button id="enter" class="primary" disabled>Enter VR</button>
+    <p id="normalStatus" role="status" aria-live="polite">Loading room…</p>
+    <div class="row"><button id="overview" class="small">Reset view</button><button id="hidePanel" class="small">Hide controls</button></div>
+  </section>
+  <button id="showPanel" hidden>Design controls</button>
+  <section id="vrControls" hidden aria-label="VR controls">
+    <button id="exit">Exit VR</button><button id="recenter">Recenter</button><span id="status" role="status" aria-live="polite"></span>
+  </section>
+
+  <a-scene
+    background="color: #d9e8f0"
+    renderer="antialias: true; colorManagement: true; physicallyCorrectLights: false"
+    shadow="type: pcfsoft"
+    vr-mode-ui="enabled: false">
+
+    <a-assets id="assets" timeout="15000"></a-assets>
+
+    <a-entity id="room"></a-entity>
+
+    <!-- WHITE LIGHTING -->
+
+    <a-light
+      type="ambient"
+      color="#ffffff"
+      intensity="0.52">
+    </a-light>
+
+    <a-light
+      type="directional"
+      color="#ffffff"
+      intensity="0.8"
+      position="-3 3 4"
+      target="#table-target"
+      light="castShadow: true;
+      shadowMapWidth: 2048;
+      shadowMapHeight: 2048;
+      shadowCameraLeft: -6;
+      shadowCameraRight: 6;
+      shadowCameraTop: 6;
+      shadowCameraBottom: -6;
+      shadowBias: -0.0003">
+    </a-light>
+
+    <a-light
+      type="point"
+      position="0 2.85 -2.3"
+      intensity="0.5"
+      distance="10"
+      decay="1">
+    </a-light>
+
+    <a-light
+      type="point"
+      position="0 2.85 2.2"
+      intensity="0.5"
+      distance="10"
+      decay="1">
+    </a-light>
+
+    <a-entity
+      id="table-target"
+      position="0 0.75 0">
+    </a-entity>
+
+    <!-- CAMERA -->
+
+    <a-camera
+      id="camera"
+      position="-0.30 1.65 3.62"
+      fov="78"
+      look-controls="touchEnabled: true; magicWindowTrackingEnabled: false"
+      wasd-controls="acceleration: 14">
+    </a-camera>
+
+  </a-scene>
+
+  <div id="help">
+    Drag to look around · WASD or arrow buttons to walk
+  </div>
+
+  <div id="move" aria-label="Movement controls">
+    <span></span>
+    <button data-dir="forward" aria-label="Forward">↑</button>
+    <span></span>
+    <button data-dir="left" aria-label="Left">←</button>
+    <button data-dir="back" aria-label="Back">↓</button>
+    <button data-dir="right" aria-label="Right">→</button>
+  </div>
+
+  <script>
+
+  // NATURAL EXECUTIVE MEETING ROOM
+  // SMART INTERACTIVE VR ENVIRONMENT
+
+  const room = document.getElementById('room');
+  const assets = document.getElementById('assets');
+  const scene = document.querySelector('a-scene');
+  const camera = document.getElementById('camera');
+
+  let seed = 821;
+
+  function rand() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+
+  // MATERIAL AND TEXTURE GENERATOR
+
+  function texture(id, w, h, draw) {
+    const canvas = document.createElement('canvas');
+
+    canvas.width = w;
+    canvas.height = h;
+
+    draw(canvas.getContext('2d'), w, h);
+
+    const img = document.createElement('img');
+
+    img.id = id;
+    img.src = canvas.toDataURL('image/png');
+
+    assets.appendChild(img);
+
+    return '#' + id;
+  }
+
+  // NATURAL OAK WOOD
+
+  const oak = texture('oak', 512, 1024, (c,w,h) => {
+
+    c.fillStyle = '#b99a78';
+    c.fillRect(0,0,w,h);
+
+    for (let i=0;i<1250;i++) {
+
+      const x=rand()*w;
+
+      c.strokeStyle=rand()>.5
+        ? 'rgba(74,45,28,.10)'
+        : 'rgba(253,228,192,.15)';
+
+      c.lineWidth=0.3+rand()*2.5;
+
+      c.beginPath();
+      c.moveTo(x,0);
+
+      c.bezierCurveTo(
+        x+rand()*10-5,h*.32,
+        x+rand()*10-5,h*.68,
+        x+rand()*8-4,h
+      );
+
+      c.stroke();
+    }
+  });
+
+  // WOODEN FLOOR TEXTURE
+
+  const floorTex = texture('floorTex',1024,1024,(c,w,h)=>{
+
+    c.fillStyle='#9e876d';
+    c.fillRect(0,0,w,h);
+
+    const widths=8;
+
+    for(let i=0;i<widths;i++){
+
+      const x=i*w/widths;
+      const pw=w/widths-2;
+
+      c.fillStyle=[
+        '#b6a186',
+        '#c0aa8c',
+        '#ab977d',
+        '#c5af94'
+      ][i%4];
+
+      c.fillRect(x+1,0,pw,h);
+
+      for(let j=0;j<120;j++){
+
+        const px=x+rand()*pw;
+
+        c.fillStyle=rand()>.5
+          ? '#6f5a4325'
+          : '#fff1d32b';
+
+        c.fillRect(px,0,.6+rand(),h);
+      }
+
+      c.fillStyle='#74614c';
+      c.fillRect(x,((i%3)+1)*h/4,pw,2);
+    }
+  });
+
+  // CARPET TEXTURE
+
+  const carpet = texture('carpet',1024,1024,(c,w,h)=>{
+
+    c.fillStyle='#9a9b91';
+    c.fillRect(0,0,w,h);
+
+    for(let i=0;i<90000;i++){
+
+      const v=106+Math.floor(rand()*62);
+
+      c.fillStyle=
+        'rgba('+v+','+(v+2)+','+(v-3)+',.32)';
+
+      c.fillRect(
+        rand()*w,
+        rand()*h,
+        1+rand()*2,
+        1+rand()*2
+      );
+    }
+
+    c.strokeStyle='#6e746b';
+    c.lineWidth=13;
+    c.strokeRect(27,27,w-54,h-54);
+
+    c.strokeStyle='#c1bfb1';
+    c.lineWidth=3;
+    c.strokeRect(42,42,w-84,h-84);
+  });
+
+  // CHAIR UPHOLSTERY
+
+  const leather = texture('leather',256,256,(c,w,h)=>{
+
+    c.fillStyle='#a9a394';
+    c.fillRect(0,0,w,h);
+
+    for(let i=0;i<12000;i++){
+
+      c.fillStyle=rand()>.5
+        ? '#ffffff14'
+        : '#39373015';
+
+      c.fillRect(rand()*w,rand()*h,1,1);
+    }
+  });
+
+  // MEETING MODE SCREEN
+
+  const screen = texture('screen',1024,576,(c,w,h)=>{
+
+    const g=c.createLinearGradient(0,0,w,h);
+
+    g.addColorStop(0,'#233c38');
+    g.addColorStop(1,'#45635c');
+
+    c.fillStyle=g;
+    c.fillRect(0,0,w,h);
+
+    c.fillStyle='#cbbb9e';
+    c.fillRect(78,110,7,325);
+
+    c.fillStyle='#e7e4da';
+
+    c.font='28px Arial';
+    c.fillText('NATURAL EXECUTIVE',112,165);
+
+    c.font='bold 62px Arial';
+    c.fillText('Meeting Room',108,252);
+
+    c.font='25px Arial';
+    c.fillText('Collaborate  /  Plan  /  Create',112,315);
+
+    c.strokeStyle='#cbbb9e';
+    c.lineWidth=2;
+
+    for(let i=0;i<5;i++){
+      c.strokeRect(775+i*15,370-i*15,115,115);
+    }
+  });
+
+  // DECORATIVE WORLD MAP
+
+  const map = texture('map',1400,850,(c,w,h)=>{
+
+    c.fillStyle='#e8e5dc';
+    c.fillRect(0,0,w,h);
+
+    c.strokeStyle='#b6bdb5';
+    c.lineWidth=1;
+
+    for(let x=100;x<w;x+=100){
+      c.beginPath();
+      c.moveTo(x,95);
+      c.lineTo(x,750);
+      c.stroke();
+    }
+
+    for(let y=100;y<750;y+=85){
+      c.beginPath();
+      c.moveTo(50,y);
+      c.lineTo(w-50,y);
+      c.stroke();
+    }
+
+    let shapes=[
+
+      [[85,210],[155,140],[255,132],[325,165],
+      [390,150],[448,197],[416,250],[360,269],
+      [337,318],[290,342],[277,394],[235,376],
+      [203,317],[144,306],[115,265]],
+
+      [[302,390],[347,370],[410,404],[452,472],
+      [412,542],[385,607],[345,686],[318,612],
+      [324,535],[289,472]],
+
+      [[438,108],[484,75],[538,109],[526,172],
+      [478,200],[439,164]],
+
+      [[555,238],[580,185],[645,172],[682,198],
+      [722,170],[760,202],[721,244],[674,260],
+      [647,302],[593,287]],
+
+      [[593,306],[677,288],[734,329],[765,398],
+      [726,480],[684,558],[630,513],[598,440],
+      [561,379]],
+
+      [[727,211],[787,150],[882,115],[1004,120],
+      [1135,153],[1248,210],[1292,270],[1210,310],
+      [1140,300],[1105,367],[1048,365],[1025,440],
+      [973,415],[924,359],[873,320],[846,390],
+      [801,346],[760,285]],
+
+      [[1015,462],[1066,493],[1124,473],
+      [1158,515],[1102,539],[1048,522]],
+
+      [[1081,566],[1130,550],[1190,565],
+      [1217,608],[1175,654],[1110,638],[1050,616]],
+
+      [[1250,642],[1270,615],[1286,665],[1260,704]]
+    ];
+
+    c.fillStyle='#72877c';
+    c.strokeStyle='#596e64';
+    c.lineWidth=2;
+
+    shapes.forEach(s=>{
+
+      c.beginPath();
+
+      s.forEach(([x,y],i)=>
+        i ? c.lineTo(x,y) : c.moveTo(x,y)
+      );
+
+      c.closePath();
+      c.fill();
+      c.stroke();
+    });
+
+    c.fillStyle='#354940';
+    c.font='bold 45px Arial';
+    c.textAlign='center';
+    c.fillText('WORLD MAP',w/2,795);
+
+    c.font='18px Arial';
+    c.fillText('GLOBAL PERSPECTIVE',w/2,828);
+  });
+
+  // MATERIAL COLORS
+
+  const white='#f3f2ed';
+  const sage='#a5ada0';
+  const wood='#b99a78';
+  const grey='#666e65';
+  const metal='#333b38';
+
+  // GEOMETRY FUNCTIONS
+
+  function entity(parent,pos='0 0 0',rot='0 0 0'){
+
+    const e=document.createElement('a-entity');
+
+    e.setAttribute('position',pos);
+    e.setAttribute('rotation',rot);
+
+    parent.appendChild(e);
+
+    return e;
+  }
+
+  function box(
+    parent,pos,w,h,d,color,
+    tex=null,rot='0 0 0',extra={}
+  ){
+
+    const e=document.createElement('a-box');
+
+    e.setAttribute('position',pos);
+    e.setAttribute('rotation',rot);
+    e.setAttribute('width',w);
+    e.setAttribute('height',h);
+    e.setAttribute('depth',d);
+
+    e.setAttribute('material',{
+      color:color,
+      roughness:.76,
+      metalness:0,
+      ...(tex?{src:tex}:{}),
+      ...extra
+    });
+
+    e.setAttribute('shadow','cast: true; receive: true');
+
+    parent.appendChild(e);
+
+    return e;
+  }
+
+  function cylinder(
+    parent,pos,r,h,color,
+    rot='0 0 0',extra={}
+  ){
+
+    const e=document.createElement('a-cylinder');
+
+    e.setAttribute('position',pos);
+    e.setAttribute('rotation',rot);
+    e.setAttribute('radius',r);
+    e.setAttribute('height',h);
+    e.setAttribute('segments-radial',24);
+
+    e.setAttribute('material',{
+      color,
+      roughness:.65,
+      ...extra
+    });
+
+    e.setAttribute('shadow','cast: true; receive: true');
+
+    parent.appendChild(e);
+
+    return e;
+  }
+
+  function plane(parent,pos,w,h,tex,rot='0 0 0'){
+
+    const e=document.createElement('a-plane');
+
+    e.setAttribute('position',pos);
+    e.setAttribute('rotation',rot);
+    e.setAttribute('width',w);
+    e.setAttribute('height',h);
+
+    e.setAttribute('material',{
+      src:tex,
+      shader:'flat',
+      side:'front'
+    });
+
+    parent.appendChild(e);
+
+    return e;
+  }
+
+  // ROOM ENVELOPE
+  // 7.2 X 7.6 METERS
+  // HEIGHT 3.15 METERS
+
+  box(room,'0 -0.06 0',7.2,.12,7.6,'#ffffff',floorTex);
+
+  const backWall=box(room,'0 1.575 -3.8',7.2,3.15,.16,'#e3e0d7');
+
+  const leftWall=box(room,'-3.6 1.575 0',.16,3.15,7.6,'#e7e4db');
+
+  const rightWall=box(room,'3.6 1.575 0',.16,3.15,7.6,'#dedfd7');
+
+  for(const p of [
+    ['0 .065 -3.69',7.1,.13,.07],
+    ['-3.49 .065 0',.07,.13,7.45],
+    ['3.49 .065 0',.07,.13,7.45]
+  ]){
+
+    box(room,p[0],p[1],p[2],p[3],'#8d7961');
+  }
+
+  // TV FEATURE WALL
+
+  box(room,'0 1.58 -3.68',4.45,3.02,.09,'#ffffff',oak);
+
+  for(let i=0;i<13;i++){
+
+    let x=-3.35+i*.095;
+
+    box(
+      room,x+' 1.57 -3.57',
+      .058,3.08,.10,'#ffffff',oak
+    );
+
+    box(
+      room,(-x)+' 1.57 -3.57',
+      .058,3.08,.10,'#ffffff',oak
+    );
+  }
+
+  // SCREEN FRAME
+
+  box(
+    room,'0 1.75 -3.56',
+    3.1,1.78,.11,
+    '#242927',null,'0 0 0',
+    {metalness:.2,roughness:.35}
+  );
+
+  // INTERACTIVE PRESENTATION SLIDE
+
+  const slide=texture('review',1200,676,(c)=>{
+
+    c.fillStyle='#f6f2e6';
+    c.fillRect(0,0,1200,676);
+
+    c.fillStyle='#163e34';
+    c.fillRect(0,0,480,676);
+
+    c.fillStyle='#dfc99d';
+    c.font='28px Arial';
+    c.fillText('01   /   DESIGN REVIEW',43,80);
+
+    c.fillStyle='white';
+    c.font='bold 68px Arial';
+
+    c.fillText('Meeting',43,222);
+    c.fillText('room plan',43,298);
+
+    c.font='32px Arial';
+
+    c.fillText('7 seats',46,398);
+    c.fillText('Oak  /  Olive  /  Ivory',46,452);
+
+    // ARCHITECTURAL FLOOR PLAN
+
+    c.translate(838,338);
+
+    c.strokeStyle='#244338';
+    c.lineWidth=9;
+
+    c.strokeRect(-259,-283,518,566);
+
+    c.fillStyle='#244338';
+
+    c.fillRect(-112,-274,224,12);
+    c.fillRect(-26,-234,52,48);
+
+    c.fillStyle='#d0ae86';
+    c.fillRect(-76,-133,152,316);
+
+    c.fillStyle='#778659';
+
+    for(let y of [-90,24,138]){
+
+      for(let x of [-122,122]){
+
+        c.fillRect(x-22,y-24,44,48);
+      }
+    }
+  });
+
+  const displayPanel=plane(
+    room,'0 1.75 -3.495',
+    3.0,1.69,screen
+  );
+
+  // STORAGE UNIT
+
+  box(room,'0 .30 -3.47',3.9,.42,.53,'#ffffff',oak);
+
+  box(room,'0 .53 -3.47',3.97,.055,.57,white);
+
+  for(let i=0;i<4;i++){
+
+    box(
+      room,(-1.47+i*.98)+' .30 -3.195',
+      .90,.34,.03,'#c3b49e'
+    );
+  }
+
+  box(room,'0 .08 -3.47',3.6,.12,.39,metal);
+
+  // RIGHT WALL AND WORLD MAP
+
+  const mapWall=entity(
+    room,'3.475 1.73 -0.35','0 -90 0'
+  );
+
+  box(mapWall,'0 0 0',3.35,2.12,.07,'#ffffff',oak);
+
+  box(mapWall,'0 0 .045',3.19,1.96,.025,'#d9d8d0');
+
+  plane(mapWall,'0 0 .062',3.05,1.85,map);
+
+  // LEFT WALL WOODEN CLADDING
+
+  box(room,'-3.49 1.42 -.1',.09,2.82,5.25,'#82705d');
+
+  for(let i=0;i<7;i++){
+
+    box(
+      room,
+      '-3.425 1.42 '+(-2.34+i*.75),
+      .09,2.78,.724,
+      '#ffffff',oak
+    );
+  }
+
+  box(room,'-3.39 1.45 -.1',.025,.035,5.05,'#d2d1c8');
+
+  // SUSPENDED CEILING
+
+  box(room,'0 3.19 0',7.2,.12,7.6,'#f5f3ef');
+
+  box(room,'0 3.02 -3.16',7.1,.22,1.12,white);
+
+  box(room,'0 3.02 3.16',7.1,.22,1.12,white);
+
+  box(room,'-3.03 3.02 0',1.04,.22,5.25,white);
+
+  box(room,'3.03 3.02 0',1.04,.22,5.25,white);
+
+  // HIDDEN LED LIGHTING
+
+  const emissive={
+    emissive:'#ffffff',
+    emissiveIntensity:.9,
+    roughness:.3
+  };
+
+  box(
+    room,'0 3.09 -2.57',
+    5.03,.025,.06,
+    '#ffffff',null,'0 0 0',emissive
+  );
+
+  box(
+    room,'0 3.09 2.57',
+    5.03,.025,.06,
+    '#ffffff',null,'0 0 0',emissive
+  );
+
+  box(
+    room,'-2.49 3.09 0',
+    .06,.025,5.14,
+    '#ffffff',null,'0 0 0',emissive
+  );
+
+  box(
+    room,'2.49 3.09 0',
+    .06,.025,5.14,
+    '#ffffff',null,'0 0 0',emissive
+  );
+
+  // LINEAR LED FIXTURES
+
+  for(const z of [-1.45,1.05]){
+
+    box(
+      room,'0 3.10 '+z,
+      1.62,.08,.115,'#454945'
+    );
+
+    box(
+      room,'0 3.049 '+z,
+      1.50,.025,.082,
+      '#ffffff',null,'0 0 0',emissive
+    );
+  }
+
+  // RECESSED SPOTLIGHTS
+
+  for(const x of [-3.02,3.02]){
+
+    for(const z of [-2.40,-.80,.80,2.40]){
+
+      cylinder(
+        room,x+' 2.902 '+z,
+        .094,.028,'#666b65'
+      );
+
+      cylinder(
+        room,x+' 2.881 '+z,
+        .071,.017,'#ffffff','0 0 0',emissive
+      );
+    }
+  }
+
+  for(const z of [-3.13,3.13]){
+
+    for(const x of [-1.65,0,1.65]){
+
+      cylinder(
+        room,x+' 2.902 '+z,
+        .094,.028,'#666b65'
+      );
+
+      cylinder(
+        room,x+' 2.881 '+z,
+        .071,.017,'#ffffff','0 0 0',emissive
+      );
+    }
+  }
+
+  // CARPET AND CONFERENCE TABLE
+
+  const rug=box(
+    room,'0 .017 .10',
+    4.65,.035,5.80,
+    '#ffffff',carpet
+  );
+
+  const executiveTable=entity(room);
+  const executiveTop=box(
+    executiveTable,'0 .755 .25',
+    1.78,.09,3.70,
+    white,null,'0 0 0',
+    {roughness:.32}
+  );
+
+  box(executiveTable,'0 .699 .25',1.72,.045,3.63,'#d8d6cc');
+
+  for(const z of [-1.12,1.64]){
+
+    box(
+      executiveTable,'0 .36 '+z,
+      .92,.64,.20,'#ffffff',oak
+    );
+
+    box(
+      executiveTable,'0 .045 '+z,
+      1.16,.075,.33,metal
+    );
+  }
+
+  // TABLE POWER CONNECTIONS
+
+  box(
+    executiveTable,'0 .81 .25',
+    .29,.025,1.35,
+    '#d5d7d0',null,'0 0 0',
+    {metalness:.3,roughness:.4}
+  );
+
+  for(const z of [-.11,.60]){
+
+    box(executiveTable,'0 .831 '+z,.17,.012,.25,metal);
+  }
+
+  // BOOKS AND NOTEBOOKS
+
+  function book(x,z,w,d,h,cover,angle,y=.8){
+
+    const g=entity(
+      executiveTable,
+      x+' '+(y+h/2)+' '+z,
+      '0 '+angle+' 0'
+    );
+
+    box(g,'0 0 0',w*.97,h*.79,d*.96,'#eadfca');
+
+    box(g,'0 '+(-h*.46)+' 0',w,h*.08,d,cover);
+
+    box(g,'0 '+(h*.46)+' 0',w,h*.08,d,cover);
+
+    box(g,(-w*.48)+' 0 0',.012,h,d,cover);
+
+    box(
+      g,'0 '+(h*.51)+' 0',
+      w*.64,.002,d*.026,'#d8c8a8'
+    );
+  }
+
+  book(-.49,-.83,.25,.34,.035,'#697c71',-7);
+
+  book(.48,.78,.24,.31,.033,'#9d856a',12);
+
+  book(.44,.78,.23,.29,.025,'#52645a',-5,.833);
+
+  book(-.52,1.22,.22,.30,.022,'#777970',8);
+
+  book(.48,-.75,.23,.32,.025,'#d2bda4',-10);
+
+  // PENS
+
+  for(const [x,z] of [
+    [-.67,-.83],
+    [.65,.8],
+    [-.69,1.25]
+  ]){
+
+    cylinder(
+      executiveTable,x+' .811 '+z,
+      .007,.145,'#3b413d','0 0 90'
+    );
+  }
+
+  // Alternative table geometries use the same room and seven chairs.
+  const collaborationTable=entity(room);
+  const presentationTable=entity(room);
+  const biophilicTable=entity(room);
+  const tableGroups={executive:executiveTable,collaboration:collaborationTable,presentation:presentationTable,biophilic:biophilicTable};
+  function moduleTable(parent,x,z,w,d){
+    box(parent,x+' .755 '+z,w,.085,d,'#ffffff',oak);
+    for(const dx of [-1,1]) for(const dz of [-1,1]){
+      box(parent,(x+dx*(w/2-.13))+' .35 '+(z+dz*(d/2-.13)),.075,.70,.075,metal);
+    }
+  }
+  moduleTable(collaborationTable,-1.38,-.1,.65,2.65);
+  moduleTable(collaborationTable,1.38,-.1,.65,2.65);
+  moduleTable(collaborationTable,0,1.55,3.40,.65);
+  moduleTable(presentationTable,1.55,-2.15,1.15,.65);
+  cylinder(biophilicTable,'0 .755 .15',1.23,.09,'#ba9870','0 0 0',{roughness:.5});
+  cylinder(biophilicTable,'0 .36 .15',.33,.70,'#ffffff','0 0 0',{src:oak});
+  cylinder(biophilicTable,'0 .055 .15',.55,.10,metal);
+  for(const g of [collaborationTable,presentationTable,biophilicTable])g.setAttribute('visible',false);
+
+  // OLIVE GREEN OFFICE CHAIRS
+
+  function chair(x,z,angle,executive=false){
+
+    const g=entity(
+      room,
+      x+' .035 '+z,
+      '0 '+angle+' 0'
+    );
+
+    const col=executive ? '#354840' : '#aac281';
+
+    const seat=executive ? '#354840' : '#aac281';
+
+    const width=executive ? .62 : .53;
+
+    const depth=executive ? .58 : .50;
+
+    const backHeight=executive ? .77 : .46;
+
+    // METAL BASE
+
+    cylinder(
+      g,'0 .22 0',
+      .045,.33,metal,
+      '0 0 0',
+      {metalness:.55,roughness:.35}
+    );
+
+    for(let i=0;i<5;i++){
+
+      const arm=entity(
+        g,'0 .068 0',
+        '0 '+(i*72)+' 0'
+      );
+
+      box(arm,'0 0 .15',.051,.040,.34,metal);
+
+      cylinder(
+        arm,'0 -.025 .31',
+        .036,.045,'#343634','90 0 0'
+      );
+    }
+
+    // PADDED SEAT
+
+    box(
+      g,'0 .47 0',
+      width,.12,depth,
+      seat,executive ? null : leather
+    );
+
+    box(
+      g,'0 .415 0',
+      width*.93,.045,depth*.90,
+      '#454b45'
+    );
+
+    box(
+      g,'0 .66 -.245',
+      .06,.42,.045,
+      metal,'-8 0 0'
+    );
+
+    // BACKREST
+
+    box(
+      g,
+      '0 '+(.53+backHeight*.5)+' -.23',
+      width,.79*backHeight+.08,.095,
+      col,
+      executive ? null : leather,
+      '-8 0 0',
+      {roughness:.92}
+    );
+
+    box(
+      g,
+      '0 '+(.54+backHeight*.5)+' -.176',
+      width*.89,.71*backHeight+.05,.028,
+      executive ? '#475d52' : '#899861',
+      null,'-8 0 0'
+    );
+
+    // ARMRESTS
+
+    for(const sign of [-1,1]){
+
+      box(
+        g,
+        (sign*(width/2-.025))+' '+
+        (.54+backHeight*.5)+' -.176',
+        .008,.66*backHeight,.01,
+        executive ? '#829285' : '#827d72',
+        null,'-8 0 0'
+      );
+
+      box(
+        g,
+        (sign*(width/2+.02))+' .59 -.02',
+        .045,.20,.045,metal
+      );
+
+      box(
+        g,
+        (sign*(width/2+.02))+' .70 -.02',
+        .073,.045,.32,
+        executive ? '#34463d' : '#687549'
+      );
+    }
+
+    if(executive){
+
+      box(
+        g,'0 1.17 -.30',
+        .46,.13,.12,
+        '#354840',null,'-8 0 0'
+      );
+    }
+    // Tag only the original upholstered surfaces; keep metal and trim.
+    for(const el of g.querySelectorAll('a-box')){
+      const mat=el.getAttribute('material');
+      if(mat && [col,seat,'#475d52','#899861','#34463d','#687549','#354840'].includes(mat.color)){
+        el.classList.add('upholstery');
+      }
+    }
+    return g;
+  }
+
+  const chairs=[];
+  // SIX GUEST CHAIRS
+
+  for(const z of [-.96,.25,1.46]){
+
+    chairs.push(chair(-1.42,z,90));
+
+    chairs.push(chair(1.42,z,-90));
+  }
+
+  // EXECUTIVE CHAIR
+
+  chairs.push(chair(0,-2.13,0,true));
+
+  // ORIGINAL DECORATIVE PLANT
+
+  cylinder(
+    room,'-2.77 .22 2.55',
+    .27,.44,'#c6bfae'
+  );
+
+  cylinder(
+    room,'-2.77 .45 2.55',
+    .235,.035,'#645b48'
+  );
+
+  for(let i=0;i<8;i++){
+
+    const a=i*45;
+
+    const g=entity(
+      room,'-2.77 .42 2.55',
+      '0 '+a+' 0'
+    );
+
+    cylinder(
+      g,'0 .32 .04',
+      .015,.64,'#687b57','-10 0 0'
+    );
+
+    const leaf=document.createElement('a-sphere');
+
+    leaf.setAttribute('position','0 .59 .21');
+
+    leaf.setAttribute('scale','.12 .26 .035');
+
+    leaf.setAttribute('rotation','-35 0 0');
+
+    leaf.setAttribute(
+      'color',
+      i%2 ? '#718667' : '#899b74'
+    );
+
+    g.appendChild(leaf);
+  }
+
+  // NEW INDOOR PLANTS BESIDE THE SCREEN
+
+  for(const x of [-2.56,2.56]){
+
+    const pot=entity(room,x+' 0 -2.88');
+
+    cylinder(
+      pot,'0 .27 0',
+      .25,.54,'#e9dfcd'
+    );
+
+    cylinder(
+      pot,'0 .55 0',
+      .23,.02,'#595044'
+    );
+
+    for(let j=0;j<15;j++){
+
+      const branch=entity(
+        pot,'0 .54 0',
+        '0 '+j*137+' 0'
+      );
+
+      const leaf=document.createElement('a-sphere');
+
+      leaf.setAttribute(
+        'position',
+        '0 '+(.29+j*.022)+' .16'
+      );
+
+      leaf.setAttribute(
+        'rotation',
+        (40-j*2.6)+' 0 0'
+      );
+
+      leaf.setAttribute(
+        'scale',
+        '.092 '+(.36+j*.021)+' .034'
+      );
+
+      leaf.setAttribute(
+        'color',
+        ['#759656','#52764e','#98ae70'][j%3]
+      );
+
+      branch.appendChild(leaf);
+    }
+  }
+
+  // 4 design alternatives: a single room, seven seats, four functions.
+  const $=id=>document.getElementById(id);
+  const chairColors=['#253849','#B96D50','#557A8F','#61734F'];
+  const wallColors=['#E8DCC8','#A8BBA2','#687077','#E8DFC8'];
+  const layouts={
+    executive:[[-1.42,-.96,90],[1.42,-.96,-90],[-1.42,.25,90],[1.42,.25,-90],[-1.42,1.46,90],[1.42,1.46,-90],[0,-2.13,0]],
+    collaboration:[[-2.18,-.85,90],[2.18,-.85,-90],[-2.18,.45,90],[2.18,.45,-90],[-1.05,2.35,180],[1.05,2.35,180],[0,2.35,180]],
+    presentation:[[-1.0,-.85,180],[0,-.85,180],[1.0,-.85,180],[-1.0,.6,180],[0,.6,180],[1.0,.6,180],[1.55,-2.65,0]],
+    biophilic:Array.from({length:7},(_,i)=>{const a=i*2*Math.PI/7;return [1.83*Math.sin(a),.15+1.83*Math.cos(a),180+a*180/Math.PI];})
+  };
+  const modes={
+    executive:{title:'Executive',desc:'Formal meetings · Long conference table',chair:chairColors[0],wall:wallColors[0],light:85,rug:'#f2e4d2',screen:screen,top:'#f4f0e7'},
+    collaboration:{title:'Collaboration',desc:'Brainstorming · Open U-shaped layout',chair:chairColors[1],wall:wallColors[1],light:100,rug:'#e0d6c4',top:'#c7aa83'},
+    presentation:{title:'Presentation',desc:'Focused viewing · Seminar seating',chair:chairColors[2],wall:wallColors[2],light:29,rug:'#bcc6c9',top:'#b0aca4'},
+    biophilic:{title:'Biophilic',desc:'Open discussion · Circular seating',chair:chairColors[3],wall:wallColors[3],light:90,rug:'#e0e7c9',top:'#bfa17e'}
+  };
+  // Each mode receives an original, clearly labeled display graphic.
+  for(const [key,m] of Object.entries(modes)){
+    m.screen=texture('display-'+key,1024,576,(c,w,h)=>{
+      c.fillStyle='#20372e';c.fillRect(0,0,w,h);
+      c.fillStyle=m.chair;c.fillRect(0,0,26,h);
+      c.fillStyle='#d9e5d5';c.font='28px Arial';c.fillText('ADAPTIVE MEETING ROOM',60,72);
+      c.fillStyle='#ffffff';c.font='bold 57px Arial';c.fillText(m.title+' Mode',60,174);
+      c.fillStyle='#d9e5d5';c.font='24px Arial';c.fillText(m.desc.split(' · ')[0],62,225);
+      c.fillText('7 seats  /  '+m.desc.split(' · ')[1],62,276);
+      c.fillStyle='#e5e1d5';c.fillRect(570,110,385,390);
+      c.strokeStyle='#4b6354';c.lineWidth=4;c.strokeRect(584,124,357,362);
+      const px=x=>762+x*42, py=z=>305+z*42;
+      c.fillStyle='#3d5148';c.fillRect(690,134,145,9);
+      c.fillStyle='#b99a78';
+      if(key==='executive')c.fillRect(px(-.89),py(-1.60),1.78*42,3.70*42);
+      if(key==='collaboration'){c.fillRect(px(-1.70),py(-1.425),.65*42,2.65*42);c.fillRect(px(1.055),py(-1.425),.65*42,2.65*42);c.fillRect(px(-1.70),py(1.225),3.4*42,.65*42);}
+      if(key==='presentation')c.fillRect(px(.975),py(-2.475),1.15*42,.65*42);
+      if(key==='biophilic'){c.beginPath();c.arc(px(0),py(.15),1.23*42,0,Math.PI*2);c.fill();}
+      c.fillStyle=m.chair;
+      layouts[key].forEach(([x,z])=>{c.beginPath();c.arc(px(x),py(z),8,0,Math.PI*2);c.fill();});
+      c.fillStyle='#d9e5d5';c.font='20px Arial';c.fillText('One space. Four experiences.',62,498);
+    });
+  }
+  let current='executive',level=.85,lightFade=null,chairColor=chairColors[0],wallColor=wallColors[0],lights=[],bulbs=[];
+  function swatches(id,colors,names,handler){
+    const root=$(id);
+    colors.forEach((color,i)=>{
+      const btn=document.createElement('button');btn.type='button';btn.style.setProperty('--swatch',color);
+      btn.dataset.color=color;btn.title=names[i];btn.setAttribute('aria-label',names[i]);btn.setAttribute('aria-pressed','false');
+      btn.addEventListener('click',()=>handler(color));root.appendChild(btn);
+    });
+  }
+  function selectSwatch(id,color){
+    $(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===color)));
+  }
+  function setChair(color){
+    chairColor=color;selectSwatch('chairSwatches',color);
+    chairs.forEach(g=>{
+      g.querySelectorAll('.upholstery').forEach(el=>el.setAttribute('material','color',color));
+    });
+  }
+  function setWall(color){
+    wallColor=color;selectSwatch('wallSwatches',color);
+    // The envelope finish changes while the fixed oak cladding remains intact.
+    for(const wall of [backWall,rightWall,leftWall])wall.setAttribute('material','color',color);
+  }
+  function setLighting(percent,smooth=true){
+    $('lightLevel').value=percent;$('lightValue').textContent=percent+'%';
+    cancelAnimationFrame(lightFade);
+    const from=level,to=percent/100,start=performance.now();
+    const update=v=>{
+      level=v;
+      for(const [el,base] of lights)el.setAttribute('light','intensity',base*v);
+      for(const b of bulbs)b.setAttribute('material','emissiveIntensity',.12+.78*v*v);
+    };
+    if(!smooth){update(to);return;}
+    function step(t){
+      const f=Math.min(1,(t-start)/650);update(from+(to-from)*f*f*(3-2*f));
+      if(f<1)lightFade=requestAnimationFrame(step);
+    }
+    lightFade=requestAnimationFrame(step);
+  }
+  function applyMode(key,animate=true){
+    current=key;const m=modes[key];
+    Object.entries(tableGroups).forEach(([k,g])=>g.setAttribute('visible',k===key));
+    executiveTop.setAttribute('material','color',m.top);
+    rug.setAttribute('material','color',m.rug);
+    chairs.forEach((g,i)=>{
+      const [x,z,angle]=layouts[key][i];
+      const target={x,y:.035,z};
+      g.removeAttribute('animation__layout');g.removeAttribute('animation__turn');
+      if(animate){
+        const r=g.getAttribute('rotation');const end=r.y+((angle-r.y+540)%360-180);
+        g.setAttribute('animation__layout',{property:'position',to:x+' .035 '+z,dur:750,easing:'easeInOutCubic'});
+        g.setAttribute('animation__turn',{property:'rotation',to:'0 '+end+' 0',dur:750,easing:'easeInOutCubic'});
+      }else{g.setAttribute('position',target);g.setAttribute('rotation',{x:0,y:angle,z:0});}
+    });
+    setChair(m.chair);setWall(m.wall);setLighting(m.light,animate);
+    displayPanel.setAttribute('material','src',m.screen);
+    $('modeDescription').textContent=m.desc;
+    document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===key)));
+    $('normalStatus').textContent=m.title+' mode · 7 seats';
+  }
+  function setupModes(){
+    lights=Array.from(scene.querySelectorAll('a-light'),el=>[el,el.getAttribute('light').intensity]);
+    bulbs=Array.from(room.querySelectorAll('a-cylinder,a-box')).filter(el=>{const p=el.getAttribute('position');return Math.abs(p?.y-2.881)<.001||Math.abs(p?.y-3.049)<.001;});
+    // Fallback tags based on exact seat/back/headrest local positions (not the metal base).
+    for(const g of chairs)for(const el of g.querySelectorAll(':scope > a-box')){
+      const p=el.getAttribute('position');
+      if(p && (Math.abs(p.y-.47)<.001 || (p.z<-.15 && p.y>.65 && p.y<1.25 && Math.abs(p.x)<.01) || (Math.abs(p.y-.70)<.001 && Math.abs(p.x)>.1)))el.classList.add('upholstery');
+    }
+    swatches('chairSwatches',chairColors,['Navy','Terracotta','Blue grey','Olive'],setChair);
+    swatches('wallSwatches',wallColors,['Beige','Sage','Charcoal','Ivory'],setWall);
+    document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>applyMode(b.dataset.mode));
+    $('layout').onclick=()=>{const keys=Object.keys(modes);applyMode(keys[(keys.indexOf(current)+1)%keys.length]);};
+    $('resetDesign').onclick=()=>applyMode('executive');
+    $('lightLevel').oninput=e=>setLighting(Number(e.target.value),false);
+    $('hidePanel').onclick=()=>{$('panel').hidden=true;$('showPanel').hidden=false;};
+    $('showPanel').onclick=()=>{$('panel').hidden=false;$('showPanel').hidden=true;};
+    $('overview').onclick=()=>{camera.setAttribute('position','-.30 1.65 3.62');const lc=camera.components['look-controls'];if(lc){lc.yawObject.rotation.y=0;lc.pitchObject.rotation.x=0;}camera.setAttribute('rotation','0 0 0');};
+    applyMode('executive',false);
+    setupVR();
+  }
+
+  // MOBILE MOVEMENT CONTROLS
+
+  let movement=null;
+
+  document.querySelectorAll('#move button').forEach(btn=>{
+
+    btn.addEventListener('pointerdown',e=>{
+
+      e.preventDefault();
+
+      btn.setPointerCapture(e.pointerId);
+
+      movement=btn.dataset.dir;
+    });
+
+    [
+      'pointerup',
+      'pointercancel',
+      'lostpointercapture'
+
+    ].forEach(event=>{
+
+      btn.addEventListener(
+        event,
+        ()=>movement=null
+      );
+    });
+  });
+
+  // Smartphone stereoscopic VR (3DoF), based on the assignment's two-eye render.
+  let vrActive=false;
+  function setupVR(){
+    const T=AFRAME.THREE, renderer=scene.renderer;
+    const stereo=new T.StereoCamera();stereo.eyeSep=.064;stereo.aspect=.5;
+    const original=renderer.render.bind(renderer),size=new T.Vector2();
+    let saved=null,raw=null,reference=null,timer=null;
+    const euler=new T.Euler(),axis=new T.Vector3(0,0,1),q=new T.Quaternion();
+    const fix=new T.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5));
+    const rad=T.MathUtils.degToRad;
+    function orientation(e){
+      if([e.alpha,e.beta,e.gamma].some(v=>v==null||!Number.isFinite(v)))return;
+      const angle=window.screen.orientation?.angle??window.orientation??0;
+      euler.set(rad(e.beta),rad(e.alpha),-rad(e.gamma),'YXZ');
+      raw=new T.Quaternion().setFromEuler(euler).multiply(fix).multiply(q.setFromAxisAngle(axis,-rad(angle)));
+      if(!reference){reference=raw.clone();clearTimeout(timer);$('status').textContent='Tracking active · 3DoF';}
+      camera.object3D.quaternion.copy(saved.rotation).multiply(reference.clone().invert().multiply(raw));
+    }
+    renderer.render=function(world,cam){
+      if(!vrActive||cam!==scene.camera)return original(world,cam);
+      cam.updateWorldMatrix(true,false);stereo.update(cam);
+      renderer.getSize(size);
+      const w=Math.floor(size.x/2),h=size.y;
+      renderer.setScissorTest(true);
+      try{
+        renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);original(world,stereo.cameraL);
+        renderer.setViewport(w,0,size.x-w,h);renderer.setScissor(w,0,size.x-w,h);original(world,stereo.cameraR);
+      }finally{renderer.setScissorTest(false);renderer.setViewport(0,0,size.x,h);}
+    };
+    $('enter').disabled=false;
+    $('enter').onclick=async()=>{
+      if(!window.isSecureContext){$('normalStatus').textContent='VR unavailable: open the public HTTPS link.';return;}
+      if(!window.DeviceOrientationEvent){$('normalStatus').textContent='VR unavailable: DeviceOrientationEvent is not supported.';return;}
+      try{
+        if(typeof DeviceOrientationEvent.requestPermission==='function' && await DeviceOrientationEvent.requestPermission()!=='granted'){
+          $('normalStatus').textContent='VR unavailable: motion permission denied.';return;
+        }
+      }catch(err){$('normalStatus').textContent='VR unavailable: sensor permission failed.';return;}
+      saved={rotation:camera.object3D.quaternion.clone()};
+      raw=null;reference=null;movement=null;vrActive=true;
+      camera.setAttribute('look-controls','enabled',false);
+      camera.setAttribute('wasd-controls','enabled',false);
+      $('panel').hidden=true;$('showPanel').hidden=true;$('move').hidden=true;$('help').hidden=true;$('vrControls').hidden=false;
+      $('status').textContent='Waiting for motion · hold phone horizontally';
+      window.addEventListener('deviceorientation',orientation);
+      timer=setTimeout(()=>{if(vrActive&&!reference)$('status').textContent='No sensor data · tracking unavailable (split-screen only)';},4500);
+    };
+    $('recenter').onclick=()=>{if(raw){reference=raw.clone();camera.object3D.quaternion.copy(saved.rotation);$('status').textContent='Tracking active · recentered';}else $('status').textContent='No motion data yet · cannot recenter';};
+    $('exit').onclick=()=>{
+      if(!vrActive)return;
+      vrActive=false;clearTimeout(timer);window.removeEventListener('deviceorientation',orientation);
+      camera.object3D.quaternion.copy(saved.rotation);
+      camera.setAttribute('look-controls','enabled',true);camera.setAttribute('wasd-controls','enabled',true);
+      $('panel').hidden=false;$('move').hidden=false;$('help').hidden=false;$('vrControls').hidden=true;
+      $('normalStatus').textContent=reference?'Normal view · motion tracking detected':'Normal view · no motion tracking detected';
+    };
+    window.addEventListener('orientationchange',()=>{if(vrActive){reference=null;$('status').textContent='Orientation changed · recalibrating';}});
+  }
+  if(scene.hasLoaded)setupModes();else scene.addEventListener('loaded',setupModes,{once:true});
+
+  // CAMERA MOVEMENT
+
+  let last=performance.now();
+
+  function move(t){
+
+    const dt=Math.min((t-last)/1000,.05);
+
+    last=t;
+
+    if(
+      !vrActive && movement &&
+      camera.object3D &&
+      camera.components.camera
+    ){
+
+      const dir=new AFRAME.THREE.Vector3();
+
+      camera.components.camera.camera.getWorldDirection(dir);
+
+      dir.y=0;
+
+      dir.normalize();
+
+      const right=new AFRAME.THREE.Vector3()
+        .crossVectors(
+          dir,
+          new THREE.Vector3(0,1,0)
+        )
+        .normalize();
+
+      const v=
+        movement==='forward' ? dir :
+        movement==='back' ? dir.negate() :
+        movement==='left' ? right.negate() :
+        right;
+
+      camera.object3D.position.addScaledVector(
+        v,1.6*dt
+      );
+    }
+
+    requestAnimationFrame(move);
+  }
+
+  requestAnimationFrame(move);
+
+  </script>
+
+</body>
+</html>
